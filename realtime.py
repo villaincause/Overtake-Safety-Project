@@ -42,6 +42,7 @@ import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 SETTINGS_PATH = ROOT / "settings.json"
@@ -265,16 +266,27 @@ def exported_imgsz(model_path: Path):
         return None
 
 
+def gray_stretch(frame):
+    """Reproduce Roboflow's 'Grayscale + Auto-contrast (contrast stretching)' preprocessing, as 3 identical
+    channels. Use it (--gray-input) ONLY for a model trained on a grayscale-processed dataset export."""
+    g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    lo, hi = np.percentile(g, (2, 98))
+    if hi > lo:
+        g = np.clip((g.astype(np.float32) - lo) * 255.0 / (hi - lo), 0, 255).astype(np.uint8)
+    return cv2.cvtColor(g, cv2.COLOR_GRAY2BGR)
+
+
 class Detector:
     """Wraps the YOLO model. Picks GPU/CPU automatically and falls back to CPU
     if the GPU path fails at runtime."""
 
-    def __init__(self, model_path: Path, device: str, imgsz, conf: float):
+    def __init__(self, model_path: Path, device: str, imgsz, conf: float, gray: bool = False):
         from ultralytics import YOLO
 
         self._YOLO = YOLO
         self.path = model_path
         self.conf = conf
+        self.gray = gray
         self.is_pt = model_path.suffix == ".pt"
         self.device = resolve_device(device) if self.is_pt else None
         self.auto_imgsz = imgsz is None
@@ -289,6 +301,8 @@ class Detector:
         return self.model.names
 
     def __call__(self, frame):
+        if self.gray:
+            frame = gray_stretch(frame)  # model input only; the video window keeps the colour frame
         kw = dict(conf=self.conf, imgsz=self.imgsz, verbose=False, max_det=30)
         if self.device is not None:
             kw["device"] = self.device
@@ -423,6 +437,8 @@ def main():
     p.add_argument("--imgsz", type=int, default=None,
                    help="model input size, multiple of 32 (default: 640 on GPU, 416 on CPU; "
                         "try 320 on a very slow PC)")
+    p.add_argument("--gray-input", action="store_true",
+                   help="feed the model grayscale + contrast-stretched frames (ONLY for a model trained on a grayscale-processed dataset)")
     p.add_argument("--width", type=int, default=640, help="camera capture width")
     p.add_argument("--height", type=int, default=480, help="camera capture height")
     p.add_argument("--list-cameras", action="store_true", help="show which camera numbers work, then exit")
@@ -455,7 +471,7 @@ def main():
         sys.exit(f"Model not found: {args.model} (run train.py first)")
 
     log("Loading model...")
-    detector = Detector(args.model, args.device, args.imgsz, args.conf)
+    detector = Detector(args.model, args.device, args.imgsz, args.conf, gray=args.gray_input)
     log(f"Model ready. device={detector.device if detector.device is not None else 'n/a (exported)'}, "
         f"imgsz={detector.imgsz}")
     unmapped = sorted(n for n in detector.names.values() if normalize(n) not in CLASS_TO_CODE)

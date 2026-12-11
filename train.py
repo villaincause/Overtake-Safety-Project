@@ -22,7 +22,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_ZIP = ROOT / "data" / "Traffic Car Segmentation 2.v2i.yolov11.zip"
+DEFAULT_ZIP = ROOT / "data" / "Traffic Car Segmentation.v4-full-rgb-version.yolov11.zip"
 DATASET_DIR = ROOT / "data" / "dataset"
 MODELS_DIR = ROOT / "models"
 IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -226,11 +226,15 @@ def main():
     p.add_argument("--fresh", action="store_true", help="delete data/dataset and re-extract the zip (use for a NEW dataset version)")
     p.add_argument("--model", default="yolo11n-seg.pt",
                    help="'yolo11n-seg.pt' (smallest), 'yolo11s-seg.pt', 'yolo11m-seg.pt' ... or 'yolo11n.pt' for plain boxes")
-    p.add_argument("--epochs", type=int, default=50)
-    p.add_argument("--imgsz", type=int, default=640)
-    p.add_argument("--batch", type=int, default=16, help="lower this if you run out of GPU memory (-1 = auto)")
+    p.add_argument("--epochs", type=int, default=200)
+    p.add_argument("--imgsz", type=int, default=960)
+    p.add_argument("--batch", type=int, default=8, help="960px is heavy: 8 for s-seg, 4 for m-seg, -1 = auto")
     p.add_argument("--workers", type=int, default=4, help="dataloader workers (use 0 if you hit errors on Windows)")
-    p.add_argument("--patience", type=int, default=20, help="stop early if no improvement for N epochs")
+    p.add_argument("--patience", type=int, default=50)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--mosaic", type=float, default=1.0)
+    p.add_argument("--copy-paste", type=float, default=0.3)
+    p.add_argument("--close-mosaic", type=int, default=15)
     p.add_argument("--device", default=None, help="0, 'cpu', 'mps' ... (default: auto-detect)")
     p.add_argument("--name", default="overtake", help="run name inside runs/ (Ultralytics adds 2, 3 ... if it exists)")
     p.add_argument("--save-as", type=Path, default=MODELS_DIR / "best.pt", help="where to copy the best weights")
@@ -254,15 +258,12 @@ def main():
         print(f"\nTraining {args.model} on device: {device}")
         model = YOLO(args.model)
         model.train(
-            data=str(data_yaml),
-            epochs=args.epochs,
-            imgsz=args.imgsz,
-            batch=args.batch,
-            device=device,
-            workers=args.workers,
-            patience=args.patience,
-            project=str(ROOT / "runs"),
-            name=args.name,  # Ultralytics auto-numbers: <name>, <name>2, ...
+            data=str(data_yaml), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
+            device=device, workers=args.workers, patience=args.patience,
+            seed=args.seed, mosaic=args.mosaic,
+            copy_paste=args.copy_paste, close_mosaic=args.close_mosaic,
+            cos_lr=True, hsv_v=0.4,
+            project=str(ROOT / "runs"), name=args.name,
         )
 
     # Ultralytics tracks the best epoch (by fitness) and writes it as best.pt

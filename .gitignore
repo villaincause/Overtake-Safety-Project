@@ -40,6 +40,7 @@ build/
 
 # Local dataset files; keep dataset configuration and documentation
 data/*.zip
+data/merged/
 data/dataset/train/
 data/dataset/valid/
 data/dataset/test/
